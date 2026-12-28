@@ -41,7 +41,7 @@ private data class ImportedMonth(
 internal object BitChordStatsImport {
     const val Source = "bitchord"
     private const val MaxImportBytes = 10 * 1024 * 1024
-    private val monthPattern = Regex("""\\d{4}-(0[1-9]|1[0-2])""")
+    private val monthPattern = Regex("""\d{4}-(0[1-9]|1[0-2])""")
 
     fun read(input: InputStream): ImportedListeningArchive {
         val raw = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -154,8 +154,8 @@ internal object BitChordStatsImport {
                 )
             }
             val monthlyPlays = tracks.sumOf { it.plays }
-            val dailyTrackPlays = tracks.sumOf { track ->
-                val trackObject = sourceTracks.optJSONObject(tracks.indexOf(track)) ?: JSONObject()
+            val dailyTrackPlays = (0 until sourceTracks.length()).sumOf { trackIndex ->
+                val trackObject = sourceTracks.optJSONObject(trackIndex) ?: JSONObject()
                 val days = trackObject.optJSONObject("days") ?: JSONObject()
                 days.keys().asSequence().sumOf { dayKey ->
                     val day = days.optJSONObject(dayKey) ?: JSONObject()

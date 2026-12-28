@@ -141,9 +141,6 @@ fun StatsScreen(navController: NavController) {
         }
         archiveLoaded = true
     }
-    val importedRangeStats = remember(importedArchive, range) {
-        importedArchive?.let { BitChordStatsImport.statsFor(it, range) }
-    }
     fun saveImportedArchive(archive: ImportedListeningArchive) {
         importScope.launch {
             withContext(Dispatchers.IO) {
@@ -182,6 +179,10 @@ fun StatsScreen(navController: NavController) {
     var year by rememberSaveable { mutableStateOf(today.year) }
     var month by rememberSaveable { mutableStateOf(today.monthValue) }
     val range = StatsRange(kind, year, if (kind == StatsRange.Kind.Month) month else 1)
+
+    val importedRangeStats = remember(importedArchive, range) {
+        importedArchive?.let { BitChordStatsImport.statsFor(it, range) }
+    }
 
     var firstDay by remember { mutableStateOf<LocalDate?>(null) }
     LaunchedEffect(Unit) {
