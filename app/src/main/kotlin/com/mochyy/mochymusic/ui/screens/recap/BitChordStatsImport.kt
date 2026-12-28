@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 import java.security.MessageDigest
+import java.time.YearMonth
 
 internal data class ImportedTrackStat(
     val id: String,
@@ -57,6 +58,9 @@ internal object BitChordStatsImport {
             archiveJson = raw,
         )
     }
+
+    fun firstMonthDate(archive: ImportedListeningArchive) =
+        parseMonths(archive.archiveJson).minOfOrNull { YearMonth.parse(it.month).atDay(1) }
 
     fun statsFor(archive: ImportedListeningArchive, range: StatsRange): ImportedRangeStats? {
         val selected = parseMonths(archive.archiveJson).filter { month ->
