@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.InputStream
 import java.security.MessageDigest
 import java.time.YearMonth
+import java.time.LocalDate
 
 internal data class ImportedTrackStat(
     val id: String,
@@ -23,6 +24,11 @@ internal data class ImportedRankStat(
     val plays: Long,
 )
 
+internal data class ImportedDayStat(
+    val date: LocalDate,
+    val totalMs: Long,
+)
+
 internal data class ImportedRangeStats(
     val totalMs: Long,
     val plays: Long,
@@ -31,6 +37,7 @@ internal data class ImportedRangeStats(
     val topTracks: List<ImportedTrackStat>,
     val topArtists: List<ImportedRankStat>,
     val topAlbums: List<ImportedRankStat>,
+    val topDays: List<ImportedDayStat>,
     val dailyCoverage: String,
 )
 
@@ -39,6 +46,7 @@ private data class ImportedMonth(
     val tracks: List<ImportedTrackStat>,
     val artists: List<ImportedRankStat>,
     val albums: List<ImportedRankStat>,
+    val days: List<ImportedDayStat>,
     val dailyCoverage: String,
 )
 
@@ -79,6 +87,7 @@ internal object BitChordStatsImport {
         val tracks = LinkedHashMap<String, Pair<ImportedTrackStat, Acc>>()
         val artists = LinkedHashMap<String, Pair<String, Acc>>()
         val albums = LinkedHashMap<String, Pair<String, Acc>>()
+        val days = LinkedHashMap<LocalDate, Long>()
         var totalMs = 0L
         var totalPlays = 0L
         for (month in selected) {
@@ -100,6 +109,9 @@ internal object BitChordStatsImport {
                 albumAcc.second.ms += album.totalMs
                 albumAcc.second.plays += album.plays
             }
+            for (day in month.days) {
+                days[day.date] = (days[day.date] ?: 0L) + day.totalMs
+            }
         }
         val topTracks = tracks.values.map { (track, acc) -> track.copy(totalMs = acc.ms, plays = acc.plays) }
             .sortedByDescending { it.totalMs }
@@ -120,6 +132,7 @@ internal object BitChordStatsImport {
             topTracks = topTracks,
             topArtists = ranks(artists),
             topAlbums = ranks(albums),
+            topDays = days.map { (date, ms) -> ImportedDayStat(date, ms) }.sortedByDescending { it.totalMs }.take(5),
             dailyCoverage = coverage,
         )
     }
@@ -185,12 +198,22 @@ internal object BitChordStatsImport {
                     ImportedRankStat(key, name, nonNegativeLong(row, "ms"), nonNegativeLong(row, "plays"))
                 }
             }
-            ImportedMonth(month, tracks, readRanks("artists"), readRanks("albums"), coverage)
+            val monthStart = YearMonth.parse(month)
+            val dailyTotals = bucket.optJSONObject("days") ?: JSONObject()
+            val dailyRows = dailyTotals.keys().asSequence().mapNotNull { dayKey ->
+                val dayNumber = dayKey.toIntOrNull() ?: return@mapNotNull null
+                if (dayNumber !in 1..monthStart.lengthOfMonth()) return@mapNotNull null
+                val rawMs = dailyTotals.opt(dayKey)
+                ImportedDayStat(monthStart.atDay(dayNumber), nonNegativeLongValue(rawMs, "days.$dayKey"))
+            }.toList()
+            ImportedMonth(month, tracks, readRanks("artists"), readRanks("albums"), dailyRows, coverage)
         }.sortedBy { it.month }
     }
 
-    private fun nonNegativeLong(value: JSONObject, key: String): Long {
-        val raw = value.opt(key)
+    private fun nonNegativeLong(value: JSONObject, key: String): Long =
+        nonNegativeLongValue(value.opt(key), key)
+
+    private fun nonNegativeLongValue(raw: Any?, key: String): Long {
         if (raw == null || raw == JSONObject.NULL) return 0L
         require(raw is Number) { "$key must be a number" }
         val number = raw.toDouble()
