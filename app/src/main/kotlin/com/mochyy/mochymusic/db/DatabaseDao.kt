@@ -40,6 +40,7 @@ import com.mochyy.mochymusic.db.entities.ImportSessionSong
 import com.mochyy.mochymusic.db.entities.ImportedPlaylist
 import com.mochyy.mochymusic.db.entities.ImportedPlaylistTrack
 import com.mochyy.mochymusic.db.entities.ImportedSong
+import com.mochyy.mochymusic.db.entities.ImportedListeningArchive
 import com.mochyy.mochymusic.db.entities.ImportedAlbumRow
 import com.mochyy.mochymusic.db.entities.ImportedLike
 import com.mochyy.mochymusic.db.entities.ImportedSourceCount
@@ -1489,6 +1490,13 @@ interface DatabaseDao {
 
     @Query("SELECT MIN(timestamp) FROM event")
     suspend fun firstEventTimestamp(): Long?
+
+    /** The separate BitChord aggregate snapshot; never merged into individual play events. */
+    @Query("SELECT * FROM imported_listening_archive WHERE source = :source LIMIT 1")
+    suspend fun getImportedListeningArchive(source: String): ImportedListeningArchive?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveImportedListeningArchive(archive: ImportedListeningArchive)
 
     // the first time any song by this artist was played, for the new recap's "first play"; the name comes in trimmed and lowercase
     @Query(

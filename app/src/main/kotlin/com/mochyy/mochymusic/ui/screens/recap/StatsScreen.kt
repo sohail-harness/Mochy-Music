@@ -3,6 +3,16 @@
 package com.mochyy.mochymusic.ui.screens.recap
 
 import androidx.compose.animation.AnimatedVisibility
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import com.mochyy.mochymusic.db.entities.ImportedListeningArchive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -121,14 +131,66 @@ fun StatsScreen(navController: NavController) {
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
     val today = remember { LocalDate.now() }
 
+    val importScope = rememberCoroutineScope()
+    var importedArchive by remember { mutableStateOf<ImportedListeningArchive?>(null) }
+    var pendingImport by remember { mutableStateOf<ImportedListeningArchive?>(null) }
+    var archiveLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(database) {
+        importedArchive = withContext(Dispatchers.IO) {
+            database.getImportedListeningArchive(BitChordStatsImport.Source)
+        }
+        archiveLoaded = true
+    }
+    fun saveImportedArchive(archive: ImportedListeningArchive) {
+        importScope.launch {
+            withContext(Dispatchers.IO) {
+                database.saveImportedListeningArchive(archive)
+            }
+            importedArchive = archive
+            pendingImport = null
+            Toast.makeText(context, "BitChord stats imported", Toast.LENGTH_LONG).show()
+        }
+    }
+    val importLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                importScope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            context.contentResolver.openInputStream(uri)?.use(BitChordStatsImport::read)
+                                ?: error("Unable to open the selected JSON file")
+                        }
+                    }
+                    result.onSuccess { archive ->
+                        when {
+                            importedArchive?.fingerprint == archive.fingerprint ->
+                                Toast.makeText(context, "This BitChord backup is already imported", Toast.LENGTH_LONG).show()
+                            importedArchive != null -> pendingImport = archive
+                            else -> saveImportedArchive(archive)
+                        }
+                    }.onFailure { error ->
+                        Toast.makeText(context, error.message ?: "Could not import this BitChord file", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+
     var kind by rememberSaveable { mutableStateOf(StatsRange.Kind.Month) }
     var year by rememberSaveable { mutableStateOf(today.year) }
     var month by rememberSaveable { mutableStateOf(today.monthValue) }
     val range = StatsRange(kind, year, if (kind == StatsRange.Kind.Month) month else 1)
 
+    val importedRangeStats = remember(importedArchive, range) {
+        importedArchive?.let { BitChordStatsImport.statsFor(it, range) }
+    }
+
     var firstDay by remember { mutableStateOf<LocalDate?>(null) }
-    LaunchedEffect(Unit) {
-        firstDay = RecapRepository.firstPlayDate(database) ?: today
+    LaunchedEffect(database, importedArchive) {
+        val firstEventDay = withContext(Dispatchers.IO) { RecapRepository.firstPlayDate(database) }
+        val firstImportedMonth = importedArchive?.let { archive ->
+            withContext(Dispatchers.IO) { BitChordStatsImport.firstMonthDate(archive) }
+        }
+        firstDay = listOfNotNull(firstEventDay, firstImportedMonth).minOrNull() ?: today
     }
 
     var stats by remember { mutableStateOf<ListeningStats?>(null) }
@@ -231,6 +293,25 @@ fun StatsScreen(navController: NavController) {
                         )
                     }
                 }
+
+                item(key = "bitChordImport") {
+                    Text(
+                        stringResource(if (importedArchive == null) R.string.rc_stats_import_bitchord else R.string.rc_stats_update_bitchord),
+                        style = statsText(13f, FontWeight.SemiBold, tracking = 0f),
+                        modifier =
+                            Modifier
+                                .padding(start = PagePadding, top = 10.dp, bottom = 10.dp)
+                                .clip(CircleShape)
+                                .background(ChipBg)
+                                .clickable(enabled = archiveLoaded) {
+                                    importLauncher.launch(arrayOf("application/json", "text/json"))
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+                importedRangeStats?.let { imported ->
+                    item(key = "bitChordImportedStats") { ImportedBitChordStatsCard(imported) }
+                }
                 item(key = "ruler") {
                     val available = remember(periods) { periods.toSet() }
                     StatsRuler(
@@ -313,6 +394,25 @@ fun StatsScreen(navController: NavController) {
                     }
                 }
             }
+        }
+
+
+        pendingImport?.let { archive ->
+            AlertDialog(
+                onDismissRequest = { pendingImport = null },
+                title = { Text(stringResource(R.string.rc_stats_import_bitchord_replace_title)) },
+                text = { Text(stringResource(R.string.rc_stats_import_bitchord_replace_message)) },
+                confirmButton = {
+                    TextButton(onClick = { saveImportedArchive(archive) }) {
+                        Text(stringResource(R.string.rc_stats_import_bitchord_replace))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingImport = null }) {
+                        Text(stringResource(R.string.rc_stats_import_bitchord_cancel))
+                    }
+                },
+            )
         }
 
         // glass bar: a sibling of the glassRoot box, never inside it
@@ -1186,5 +1286,54 @@ private fun <T> Wheel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ImportedBitChordStatsCard(stats: ImportedRangeStats) {
+    StatsCardBox {
+        Text(stringResource(R.string.rc_stats_import_bitchord_title), style = statsText(15f))
+        Text(shortDuration(stats.totalMs), style = statsText(32f, tracking = -1.2f), modifier = Modifier.padding(top = 8.dp))
+        Text(
+            "${stats.plays} plays · ${stats.trackCount} tracks · ${stats.monthCount} months",
+            style = statsText(12f, FontWeight.SemiBold, StatsInkSecondary, 0f),
+        )
+        if (stats.topTracks.isNotEmpty()) {
+            Text(stringResource(R.string.rc_stats_import_bitchord_top_tracks), style = statsText(13f), modifier = Modifier.padding(top = 14.dp))
+            stats.topTracks.take(5).forEach { track ->
+                Text("${track.title} — ${track.artist}", style = statsText(13f, FontWeight.SemiBold), modifier = Modifier.padding(top = 6.dp))
+                Text("${track.plays} plays · ${shortDuration(track.totalMs)}", style = statsText(11f, FontWeight.Medium, StatsInkMuted, 0f))
+            }
+        }
+        if (stats.topArtists.isNotEmpty()) {
+            Text(stringResource(R.string.rc_stats_import_bitchord_top_artists), style = statsText(13f), modifier = Modifier.padding(top = 14.dp))
+            stats.topArtists.take(3).forEach { artist ->
+                Text("${artist.name} · ${shortDuration(artist.totalMs)}", style = statsText(12f, FontWeight.Medium, StatsInkSecondary, 0f))
+            }
+        }
+        if (stats.topAlbums.isNotEmpty()) {
+            Text(stringResource(R.string.rc_stats_import_bitchord_top_albums), style = statsText(13f), modifier = Modifier.padding(top = 14.dp))
+            stats.topAlbums.take(3).forEach { album ->
+                Text("${album.name} · ${shortDuration(album.totalMs)}", style = statsText(12f, FontWeight.Medium, StatsInkSecondary, 0f))
+            }
+        }
+        if (stats.topDays.isNotEmpty()) {
+            Text(stringResource(R.string.rc_stats_import_bitchord_top_days), style = statsText(13f), modifier = Modifier.padding(top = 14.dp))
+            stats.topDays.take(5).forEach { day ->
+                Text("${shortDate(day.date)} · ${shortDuration(day.totalMs)}", style = statsText(12f, FontWeight.Medium, StatsInkSecondary, 0f))
+            }
+        }
+        val coverage = when (stats.dailyCoverage) {
+            "complete" -> R.string.rc_stats_import_bitchord_daily_complete
+            "partial" -> R.string.rc_stats_import_bitchord_daily_partial
+            "inconsistent" -> R.string.rc_stats_import_bitchord_daily_inconsistent
+            else -> R.string.rc_stats_import_bitchord_daily_unknown
+        }
+        Text(stringResource(coverage), style = statsText(11f, FontWeight.Medium, StatsInkMuted, 0f), modifier = Modifier.padding(top = 12.dp))
+        Text(
+            stringResource(R.string.rc_stats_import_bitchord_separate),
+            style = statsText(11f, FontWeight.Medium, StatsInkMuted, 0f),
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
