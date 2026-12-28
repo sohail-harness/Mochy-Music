@@ -185,8 +185,12 @@ fun StatsScreen(navController: NavController) {
     }
 
     var firstDay by remember { mutableStateOf<LocalDate?>(null) }
-    LaunchedEffect(Unit) {
-        firstDay = RecapRepository.firstPlayDate(database) ?: today
+    LaunchedEffect(database, importedArchive) {
+        val firstEventDay = withContext(Dispatchers.IO) { RecapRepository.firstPlayDate(database) }
+        val firstImportedMonth = importedArchive?.let { archive ->
+            withContext(Dispatchers.IO) { BitChordStatsImport.firstMonthDate(archive) }
+        }
+        firstDay = listOfNotNull(firstEventDay, firstImportedMonth).minOrNull() ?: today
     }
 
     var stats by remember { mutableStateOf<ListeningStats?>(null) }
