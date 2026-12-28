@@ -1317,6 +1317,12 @@ private fun ImportedBitChordStatsCard(stats: ImportedRangeStats) {
                 Text("${album.name} · ${shortDuration(album.totalMs)}", style = statsText(12f, FontWeight.Medium, StatsInkSecondary, 0f))
             }
         }
+        if (stats.topDays.isNotEmpty()) {
+            Text(stringResource(R.string.rc_stats_import_bitchord_top_days), style = statsText(13f), modifier = Modifier.padding(top = 14.dp))
+            stats.topDays.take(5).forEach { day ->
+                Text("${shortDate(day.date)} · ${shortDuration(day.totalMs)}", style = statsText(12f, FontWeight.Medium, StatsInkSecondary, 0f))
+            }
+        }
         val coverage = when (stats.dailyCoverage) {
             "complete" -> R.string.rc_stats_import_bitchord_daily_complete
             "partial" -> R.string.rc_stats_import_bitchord_daily_partial
