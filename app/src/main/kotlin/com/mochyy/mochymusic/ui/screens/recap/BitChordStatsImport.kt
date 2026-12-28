@@ -17,6 +17,7 @@ internal data class ImportedTrackStat(
 )
 
 internal data class ImportedRankStat(
+    val key: String,
     val name: String,
     val totalMs: Long,
     val plays: Long,
@@ -36,6 +37,8 @@ internal data class ImportedRangeStats(
 private data class ImportedMonth(
     val month: String,
     val tracks: List<ImportedTrackStat>,
+    val artists: List<ImportedRankStat>,
+    val albums: List<ImportedRankStat>,
     val dailyCoverage: String,
 )
 
@@ -86,25 +89,22 @@ internal object BitChordStatsImport {
                 val trackAcc = tracks.getOrPut(key) { track.copy(totalMs = 0, plays = 0) to Acc() }
                 trackAcc.second.ms += track.totalMs
                 trackAcc.second.plays += track.plays
-                val artistKey = track.artist.trim().lowercase()
-                if (artistKey.isNotEmpty()) {
-                    val artistAcc = artists.getOrPut(artistKey) { track.artist.trim() to Acc() }
-                    artistAcc.second.ms += track.totalMs
-                    artistAcc.second.plays += track.plays
-                }
-                val albumName = track.album?.trim().orEmpty()
-                if (albumName.isNotEmpty()) {
-                    val albumKey = albumName.lowercase()
-                    val albumAcc = albums.getOrPut(albumKey) { albumName to Acc() }
-                    albumAcc.second.ms += track.totalMs
-                    albumAcc.second.plays += track.plays
-                }
+            }
+            for (artist in month.artists) {
+                val artistAcc = artists.getOrPut(artist.key) { artist.name to Acc() }
+                artistAcc.second.ms += artist.totalMs
+                artistAcc.second.plays += artist.plays
+            }
+            for (album in month.albums) {
+                val albumAcc = albums.getOrPut(album.key) { album.name to Acc() }
+                albumAcc.second.ms += album.totalMs
+                albumAcc.second.plays += album.plays
             }
         }
         val topTracks = tracks.values.map { (track, acc) -> track.copy(totalMs = acc.ms, plays = acc.plays) }
             .sortedByDescending { it.totalMs }
         fun ranks(values: Map<String, Pair<String, Acc>>) =
-            values.values.map { (name, acc) -> ImportedRankStat(name, acc.ms, acc.plays) }
+            values.map { (key, pair) -> ImportedRankStat(key, pair.first, pair.second.ms, pair.second.plays) }
                 .sortedByDescending { it.totalMs }
         val coverage = when {
             selected.all { it.dailyCoverage == "complete" } -> "complete"
@@ -129,6 +129,9 @@ internal object BitChordStatsImport {
         val sourceMonths: JSONArray = when (root.optString("format")) {
             "bitmochysync-stats" -> {
                 require(root.optInt("version", -1) == 1) { "Unsupported BitMochySync archive version" }
+                require(root.optJSONObject("source")?.optString("app") == "bitchord") {
+                    "This BitMochySync archive does not contain BitChord statistics"
+                }
                 root.optJSONArray("months") ?: error("Archive is missing its months list")
             }
             else -> {
@@ -173,7 +176,16 @@ internal object BitChordStatsImport {
                     dailyTrackPlays < monthlyPlays -> "partial"
                     else -> "inconsistent"
                 }
-            ImportedMonth(month, tracks, coverage)
+            fun readRanks(field: String): List<ImportedRankStat> {
+                val rows = bucket.optJSONArray(field) ?: JSONArray()
+                return (0 until rows.length()).mapNotNull { rowIndex ->
+                    val row = rows.optJSONObject(rowIndex) ?: return@mapNotNull null
+                    val name = row.optString("name").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+                    val key = row.optString("key").takeIf { it.isNotBlank() && it != "null" } ?: name.trim().lowercase()
+                    ImportedRankStat(key, name, nonNegativeLong(row, "ms"), nonNegativeLong(row, "plays"))
+                }
+            }
+            ImportedMonth(month, tracks, readRanks("artists"), readRanks("albums"), coverage)
         }.sortedBy { it.month }
     }
 
