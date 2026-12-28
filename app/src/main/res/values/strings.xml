@@ -518,4 +518,20 @@
     <string name="mixit_clear_all_confirm">Tap again to reset all %1$d custom transitions</string>
     <string name="mixit_need_two_songs">Add at least 2 songs to customize transitions</string>
     <string name="settings_section_streaming">Streaming Link Resolver</string>
+
+    <string name="rc_stats_import_bitchord">Import BitChord JSON</string>
+    <string name="rc_stats_update_bitchord">Update BitChord import</string>
+    <string name="rc_stats_import_bitchord_replace_title">Replace imported BitChord stats?</string>
+    <string name="rc_stats_import_bitchord_replace_message">This replaces the previous BitChord snapshot only. Mochy play history stays unchanged.</string>
+    <string name="rc_stats_import_bitchord_replace">Replace</string>
+    <string name="rc_stats_import_bitchord_cancel">Cancel</string>
+    <string name="rc_stats_import_bitchord_title">BitChord · imported</string>
+    <string name="rc_stats_import_bitchord_separate">Separate from Mochy plays. No individual play times were created.</string>
+    <string name="rc_stats_import_bitchord_top_tracks">Top tracks</string>
+    <string name="rc_stats_import_bitchord_top_artists">Top artists</string>
+    <string name="rc_stats_import_bitchord_top_albums">Top albums</string>
+    <string name="rc_stats_import_bitchord_daily_complete">Per-track daily details are complete for these months.</string>
+    <string name="rc_stats_import_bitchord_daily_partial">Per-track daily details are partial or unavailable for some months.</string>
+    <string name="rc_stats_import_bitchord_daily_inconsistent">Some per-track daily details do not match monthly play totals.</string>
+    <string name="rc_stats_import_bitchord_daily_unknown">Per-track daily detail coverage was not provided.</string>
 </resources>

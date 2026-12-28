@@ -31,6 +31,7 @@ import com.mochyy.mochymusic.db.entities.ImportSessionSong
 import com.mochyy.mochymusic.db.entities.ImportedPlaylist
 import com.mochyy.mochymusic.db.entities.ImportedPlaylistTrack
 import com.mochyy.mochymusic.db.entities.ImportedSong
+import com.mochyy.mochymusic.db.entities.ImportedListeningArchive
 import com.mochyy.mochymusic.db.entities.PlaylistEvent
 import com.mochyy.mochymusic.db.entities.PlaylistSongMap
 import com.mochyy.mochymusic.db.entities.PlaylistSongMapPreview
@@ -113,7 +114,7 @@ class MusicDatabase(
 }
 
 // bump this with every schema change and add its migration to AllMigrations, the import checks old exports against it too
-const val MusicDatabaseVersion = 51
+const val MusicDatabaseVersion = 52
 
 @Database(
     entities = [
@@ -136,6 +137,7 @@ const val MusicDatabaseVersion = 51
         SpeedDialItem::class,
         PlaylistEvent::class,
         ImportedSong::class,
+        ImportedListeningArchive::class,
         ImportSession::class,
         ImportSessionSong::class,
         ImportedPlaylist::class,
@@ -210,6 +212,7 @@ val AllMigrations: Array<Migration>
         MIGRATION_48_49,
         MIGRATION_49_50,
         MIGRATION_50_51,
+        MIGRATION_51_52,
     )
 
 val MIGRATION_1_2 =
@@ -1020,5 +1023,20 @@ val MIGRATION_50_51 =
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_event_timestamp` ON `event` (`timestamp`)")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_event_timestamp_songId` ON `event` (`timestamp`, `songId`)")
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_event_timestamp` ON `playlist_event` (`timestamp`)")
+        }
+    }
+
+val MIGRATION_51_52 =
+    object : Migration(51, 52) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Keep imported aggregate statistics in their own snapshot table; existing play events are untouched.
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `imported_listening_archive` (" +
+                    "`source` TEXT NOT NULL, " +
+                    "`fingerprint` TEXT NOT NULL, " +
+                    "`importedAt` INTEGER NOT NULL, " +
+                    "`archiveJson` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`source`))",
+            )
         }
     }
