@@ -53,8 +53,8 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build and Lint Universal FOSS Debug APK
-        run: ./gradlew --console=plain assembleUniversalFossDebug :app:lintUniversalFossDebug --warning-mode summary
+      - name: Compile Arm64 Kotlin and Build/Lint Universal FOSS Debug APK
+        run: ./gradlew --console=plain :app:compileArm64FossDebugKotlin assembleUniversalFossDebug :app:lintUniversalFossDebug --warning-mode summary
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
