@@ -530,6 +530,7 @@
     <string name="rc_stats_import_bitchord_top_tracks">Top tracks</string>
     <string name="rc_stats_import_bitchord_top_artists">Top artists</string>
     <string name="rc_stats_import_bitchord_top_albums">Top albums</string>
+    <string name="rc_stats_import_bitchord_top_days">Daily listening totals</string>
     <string name="rc_stats_import_bitchord_daily_complete">Per-track daily details are complete for these months.</string>
     <string name="rc_stats_import_bitchord_daily_partial">Per-track daily details are partial or unavailable for some months.</string>
     <string name="rc_stats_import_bitchord_daily_inconsistent">Some per-track daily details do not match monthly play totals.</string>
